@@ -214,19 +214,46 @@ jobs:
       # that fails on bad input, so a dead curl is caught regardless — and
       # pipefail would break the happy path, since `grep -q` exits on first match
       # and curl then dies writing to the closed pipe (exit 23).
+      #
+      # The admin.html check retries, and the two fetches above it use curl's
+      # own --retry. Pages' CDN answers 503 in bursts for paths that do not
+      # exist: on 2026-11-16 (run 43883196507) that turned a clean deploy red,
+      # and on 2026-11-20 it reproduced by hand, 503s arriving from one Fastly
+      # node while its neighbours answered 404. A 503 says nothing about whether
+      # the file is published, so it is retried with a fresh query string (a new
+      # cache key, hence a new trip to the origin). A 200 is the one answer this
+      # check exists to catch and fails at once, with no retry. Anything else
+      # still fails the run if it outlasts the retries, and says what it got.
       - name: Verify the deployment
         run: |
           URL="${{ steps.deploy.outputs.page_url }}"
           Q="?ci=${{ github.run_id }}"
           echo "checking $URL"
-          curl -sSfL "${URL}${Q}" | grep -q "<title>Find Max Screen"
+          curl -sSfL --retry 5 --retry-delay 5 "${URL}${Q}" | grep -q "<title>Find Max Screen"
           echo "  ok   homepage serves"
-          curl -sSfL "${URL}data/venues.json${Q}" -o "$RUNNER_TEMP/live.json"
+          curl -sSfL --retry 5 --retry-delay 5 "${URL}data/venues.json${Q}" -o "$RUNNER_TEMP/live.json"
           EXPECTED=$(python3 -c "import json;print(json.load(open('dist/data/venues.json'))['generated_at'])")
           LIVE=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/live.json'))['generated_at'])")
           test "$EXPECTED" = "$LIVE"
           VENUES=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/live.json'))['stats']['venues'])")
           echo "  ok   live data is this run's build ($LIVE), $VENUES venues"
-          CODE=$(curl -s -o /dev/null -w '%{http_code}' "${URL}admin.html${Q}")
-          test "$CODE" = "404"
+          CODE=000
+          for i in 1 2 3 4 5 6; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' "${URL}admin.html${Q}-admin-${i}" || true)
+            if [ "$CODE" = "404" ]; then
+              break
+            fi
+            if [ "$CODE" = "200" ]; then
+              echo "admin.html IS PUBLISHED (HTTP 200)"
+              exit 1
+            fi
+            echo "  ..   admin.html answered HTTP $CODE, want 404 (attempt $i/6)"
+            if [ "$i" != "6" ]; then
+              sleep 10
+            fi
+          done
+          if [ "$CODE" != "404" ]; then
+            echo "admin.html never answered 404 (last answer: HTTP $CODE)"
+            exit 1
+          fi
           echo "  ok   admin.html is not published (HTTP $CODE)"
