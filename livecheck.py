@@ -42,6 +42,7 @@ import argparse
 import difflib
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -64,6 +65,21 @@ NOT_NECESSARILY_SERVED = ("CNAME",)
 # intact underneath it. For these files the live copy matches if it ends with
 # ours; a change to our part still shows, because then it no longer does.
 EDGE_MAY_PREPEND = ("robots.txt",)
+
+# Cloudflare also adds a line to HTML on its way out: the script tag for its
+# Web Analytics beacon, when that feature is on for the zone. Which visitors get
+# it depends on where they are, and the Actions runner is one of them. Left in,
+# it makes both pages differ from the build on every run, and this script would
+# say "publish" daily for a reason that publishing cannot change.
+#
+# So that one tag is removed from the live copy before comparing, and only that
+# tag: a script element whose src is on static.cloudflareinsights.com. Each time
+# it is found the log says so, because the page's own Content-Security-Policy
+# forbids the script and the privacy page says there is no analytics. The
+# setting that adds it is in the Cloudflare dashboard, not in this repository.
+EDGE_BEACON = re.compile(
+    rb"<script\b[^>]*\bsrc=[\"']https://static\.cloudflareinsights\.com/"
+    rb"[^>]*>\s*</script>")
 
 ATTEMPTS = 3
 RETRY_DELAY = 5     # seconds; Pages' CDN answers 503 in short bursts
@@ -104,6 +120,22 @@ def comparable(name: str, body: bytes):
     return payload
 
 
+def without_beacon(live: bytes, ours: bytes) -> tuple[bytes, bool]:
+    """The live copy with Cloudflare's beacon tag taken out, and whether it was there.
+
+    The tag arrives on a line of its own, and which side of it the line break
+    belongs to is Cloudflare's business, so both are tried.
+    """
+    if not EDGE_BEACON.search(live) or EDGE_BEACON.search(ours):
+        return live, False
+    for pattern in (EDGE_BEACON.pattern + rb"\r?\n?",
+                    rb"\r?\n?" + EDGE_BEACON.pattern):
+        stripped = re.sub(pattern, b"", live)
+        if stripped == ours:
+            return stripped, True
+    return EDGE_BEACON.sub(b"", live), True
+
+
 def detail(live: bytes, ours: bytes, limit: int = 12, width: int = 220) -> list[str]:
     """A few lines showing where two copies part ways, for the log.
 
@@ -129,8 +161,12 @@ def detail(live: bytes, ours: bytes, limit: int = 12, width: int = 220) -> list[
     return lines
 
 
-def differences(dist: Path, site_url: str, token: str, get=fetch) -> list[str]:
-    """Every reason dist/ is not what the live site is serving. Empty: none."""
+def differences(dist: Path, site_url: str, token: str, get=fetch,
+                notes: list[str] | None = None) -> list[str]:
+    """Every reason dist/ is not what the live site is serving. Empty: none.
+
+    notes, if given, collects things worth saying that are not differences.
+    """
     files = sorted(p for p in dist.rglob("*") if p.is_file())
     if not files:
         return [f"{dist} is empty or missing"]
@@ -149,6 +185,11 @@ def differences(dist: Path, site_url: str, token: str, get=fetch) -> list[str]:
             continue
         try:
             ours = path.read_bytes()
+            if name.endswith(".html"):
+                live, had_beacon = without_beacon(live, ours)
+                if had_beacon and notes is not None:
+                    notes.append(f"{name}: Cloudflare added its analytics "
+                                 f"beacon tag to the live copy (ignored)")
             if name in EDGE_MAY_PREPEND:
                 same = live.endswith(ours)
             else:
@@ -178,7 +219,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     token = args.token or os.environ.get("GITHUB_RUN_ID") or str(int(time.time()))
-    reasons = differences(args.dist, args.url, f"{token}-livecheck")
+    notes: list[str] = []
+    reasons = differences(args.dist, args.url, f"{token}-livecheck", notes=notes)
+    for note in notes:
+        print(f"  note {note}")
 
     if reasons:
         print(f"publish: dist/ is not what {args.url} is serving")

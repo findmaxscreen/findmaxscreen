@@ -138,6 +138,48 @@ class DifferencesCase(unittest.TestCase):
         self.assertEqual(self.differences(),
                          ["robots.txt: differs from the live copy"])
 
+    BEACON = (b'<script defer src="https://static.cloudflareinsights.com/'
+              b'beacon.min.js/v1" integrity="sha512-x" data-cf-beacon=\'{"t":1}\''
+              b' crossorigin="anonymous"></script>')
+
+    def with_beacon(self, before=b"", after=b"\n"):
+        self.built["index.html"] = b"<html>\n<body>\nhello\n</body>\n</html>\n"
+        (self.dist / "index.html").write_bytes(self.built["index.html"])
+        self.live["index.html"] = self.built["index.html"].replace(
+            b"</body>", before + self.BEACON + after + b"</body>")
+
+    def test_the_edge_beacon_is_not_a_difference(self):
+        for before, after in ((b"", b"\n"), (b"", b"\r\n"), (b"", b"")):
+            with self.subTest(after=after):
+                self.with_beacon(before, after)
+                self.assertEqual(self.differences(), [])
+
+    def test_the_edge_beacon_is_reported_when_seen(self):
+        self.with_beacon()
+        notes = []
+        livecheck.differences(self.dist, SITE, "42", get=LiveSite(self.live),
+                              notes=notes)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("index.html", notes[0])
+
+    def test_a_real_change_beside_the_beacon_is_still_a_difference(self):
+        self.with_beacon()
+        self.live["index.html"] = self.live["index.html"].replace(b"hello", b"hi")
+        self.assertEqual(self.differences(),
+                         ["index.html: differs from the live copy"])
+
+    def test_any_other_injected_script_is_a_difference(self):
+        self.with_beacon()
+        self.live["index.html"] = self.live["index.html"].replace(
+            b"static.cloudflareinsights.com", b"tracker.example")
+        self.assertEqual(self.differences(),
+                         ["index.html: differs from the live copy"])
+
+    def test_the_beacon_is_only_excused_in_html(self):
+        self.live["app.js"] = self.built["app.js"] + b"\n" + self.BEACON
+        self.assertEqual(self.differences(),
+                         ["app.js: differs from the live copy"])
+
     def test_the_edge_may_not_write_above_anything_else(self):
         self.live["app.js"] = b"injected();" + self.built["app.js"]
         self.assertEqual(self.differences(),
