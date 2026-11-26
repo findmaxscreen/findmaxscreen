@@ -188,6 +188,7 @@ test_db.py         apply_revision and validate
 test_serve.py      the read-only query layer behind the admin page
 test_export.py     the publishing step and the no-admin guarantee
 test_guards.py     loopback, Host and Origin checks on the local server
+test_livecheck.py  the publish-or-not decision, and that doubt means publish
 test_bundle.py     assertions on the JSON about to be served
 test_query.mjs     the browser-side query logic (node --test)
 smoke.py           loads the built site in a real browser

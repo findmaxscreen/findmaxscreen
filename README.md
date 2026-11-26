@@ -35,6 +35,7 @@ running.
 | `sync.py` | Pulls the wiki through the MediaWiki API, keyed on revision id. Archives every revision, soft-deletes vanished venues, records every field-level change, and validates the result. |
 | `geocode.py` | Adds coordinates from OpenStreetMap/Nominatim. ODbL, so they can be stored permanently. |
 | `export.py` | Validates, writes `web/data/venues.json`, assembles `dist/` from an allow-list. |
+| `livecheck.py` | Compares `dist/` with the live site, so the daily job publishes only when something changed. |
 | `serve.py` | Local only, loopback only. Serves the site plus a read-only API for the admin page. |
 
 ## Running it locally
@@ -68,8 +69,12 @@ and every one of 177 tests still passed while the pager silently vanished.
 
 Live at **[findmaxscreen.com](https://findmaxscreen.com)**, published by
 [`.github/workflows/daily.yml`](.github/workflows/daily.yml) to GitHub Pages,
-daily. Most days the wiki revision hasn't moved and the run is a
-single HTTP request.
+daily. Most days the wiki revision hasn't moved: the bundle is still built and
+put through every gate, then `livecheck.py` compares it with the live site and,
+finding them identical, the run stops without deploying. A deploy happens when
+the data or the code changed, or when the workflow is run by hand. The "data
+built" date in the page footer is therefore the date of the last change, not of
+the last check.
 
 Cloudflare's free CDN fronts the apex, holding the site at the edge for a month
 and purging on each deploy — Pages hard-codes a ten-minute TTL, which on a

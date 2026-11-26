@@ -1,8 +1,9 @@
 # Daily: pull the wiki, rebuild the site, publish it.
 #
 # Most days this does almost nothing. sync.py asks the MediaWiki API for the
-# current revision id, sees it has not moved, and stops — so the common case is
-# one HTTP request and a green tick.
+# current revision id, sees it has not moved, and stops. The bundle is still
+# built and put through every gate, and then compared with the live site: if
+# they are the same, nothing is published and the run ends there.
 #
 # The database is committed back on every run that changes it. That is not
 # incidental: theatres.sqlite3 carries the whole audit trail (soft-deletes,
@@ -130,14 +131,54 @@ jobs:
           git commit -m "data: wiki revision ${REV}"
           git push
 
+      # ---- is there anything to publish? -----------------------------------
+      # On most days the bundle just built differs from the live one in its
+      # generated_at stamp and nothing else. Deploying it anyway is not free:
+      # everything below this step talks to live infrastructure, and a deploy
+      # that changes nothing can still fail there. Four runs went red that way
+      # in November 2026, three of them on days with nothing new to publish:
+      #
+      #   11-16  Pages' CDN answered 503 for a path that does not exist
+      #   11-24  deploy-pages reported success and Pages never switched builds
+      #   11-25  the same, in the middle of a declared GitHub incident
+      #
+      # The second deserves a note. deploy-pages names a deployment after the
+      # commit it ran on, and asks for its status by that name. On a day with
+      # no data change the commit is the one already deployed, so the status it
+      # reads back is "succeed" before Pages has done anything, and stays that
+      # way if Pages never does. "Reported success!" on a re-deploy of the same
+      # commit is not evidence; the wait step below is what actually checks.
+      #
+      # livecheck.py fetches every file in dist/ from the live site and
+      # compares them, setting generated_at aside. It says publish unless every
+      # file matches, and a fetch that fails counts as a mismatch, so the only
+      # way to skip a deploy is positive proof that it would change nothing.
+      # That also means a deploy that fails heals on the next run: the live
+      # site still differs from the build, so the build is published again.
+      #
+      # A manual run always publishes. That is the lever for "deploy it anyway".
+      - name: Compare the bundle with the live site
+        id: live
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "manual run: publishing without comparing"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 livecheck.py
+
       # ---- publish ---------------------------------------------------------
+      # Every step from here down runs only when there is something to publish.
       - uses: actions/configure-pages@v6
+        if: steps.live.outputs.publish == 'true'
 
       - uses: actions/upload-pages-artifact@v5
+        if: steps.live.outputs.publish == 'true'
         with:
           path: dist
 
       - id: deploy
+        if: steps.live.outputs.publish == 'true'
         uses: actions/deploy-pages@v5
 
       # ---- wait for the origin ---------------------------------------------
@@ -161,6 +202,7 @@ jobs:
       # max-age=600: a build still invisible after ten minutes is a problem, not
       # propagation.
       - name: Wait for the origin to serve the new build
+        if: steps.live.outputs.publish == 'true'
         run: |
           URL="${{ steps.deploy.outputs.page_url }}"
           EXPECTED=$(python3 -c "import json;print(json.load(open('dist/data/venues.json'))['generated_at'])")
@@ -183,6 +225,7 @@ jobs:
       # a job nobody watches. Eleven files, so purge_everything is the honest
       # option and stays well inside the free rate limit.
       - name: Purge the Cloudflare cache
+        if: steps.live.outputs.publish == 'true'
         env:
           CF_ZONE: ${{ secrets.CLOUDFLARE_ZONE_ID }}
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -225,6 +268,7 @@ jobs:
       # check exists to catch and fails at once, with no retry. Anything else
       # still fails the run if it outlasts the retries, and says what it got.
       - name: Verify the deployment
+        if: steps.live.outputs.publish == 'true'
         run: |
           URL="${{ steps.deploy.outputs.page_url }}"
           Q="?ci=${{ github.run_id }}"
