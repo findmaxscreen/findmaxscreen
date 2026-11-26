@@ -39,6 +39,7 @@ Actions it is also written to $GITHUB_OUTPUT as publish=true or publish=false.
 """
 
 import argparse
+import difflib
 import json
 import os
 import sys
@@ -103,6 +104,31 @@ def comparable(name: str, body: bytes):
     return payload
 
 
+def detail(live: bytes, ours: bytes, limit: int = 12, width: int = 220) -> list[str]:
+    """A few lines showing where two copies part ways, for the log.
+
+    "index.html differs" is not something anyone can act on from a run log, and
+    the live copy is gone by the time someone reads it. So the difference
+    itself is printed: for text, the changed lines; for anything else, the
+    sizes and the first offset at which the bytes disagree.
+    """
+    lines = [f"live is {len(live):,} bytes, built is {len(ours):,}"]
+    try:
+        a, b = live.decode("utf-8").splitlines(), ours.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
+        first = next((i for i, (x, y) in enumerate(zip(live, ours)) if x != y),
+                     min(len(live), len(ours)))
+        return lines + [f"first differing byte at offset {first:,}"]
+    changed = [line for line in difflib.unified_diff(a, b, "live", "built",
+                                                     n=0, lineterm="")
+               if line[:1] in "+-" and line[:3] not in ("+++", "---")]
+    for line in changed[:limit]:
+        lines.append(line if len(line) <= width else line[:width] + " ...")
+    if len(changed) > limit:
+        lines.append(f"... and {len(changed) - limit} more changed lines")
+    return lines
+
+
 def differences(dist: Path, site_url: str, token: str, get=fetch) -> list[str]:
     """Every reason dist/ is not what the live site is serving. Empty: none."""
     files = sorted(p for p in dist.rglob("*") if p.is_file())
@@ -132,6 +158,13 @@ def differences(dist: Path, site_url: str, token: str, get=fetch) -> list[str]:
             continue
         if not same:
             reasons.append(f"{name}: differs from the live copy")
+            if name == DATA_FILE:
+                # One line of a quarter of a megabyte: a line diff says nothing.
+                a, b = comparable(name, live), comparable(name, ours)
+                keys = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+                reasons.append(f"    sections that differ: {', '.join(keys)}")
+            else:
+                reasons.extend(f"    {line}" for line in detail(live, ours))
     return reasons
 
 

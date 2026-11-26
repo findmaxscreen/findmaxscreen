@@ -66,8 +66,11 @@ class DifferencesCase(unittest.TestCase):
         self.live["data/venues.json"] = data()
 
     def differences(self, live=None):
+        """The headline reasons. The indented detail under each is left out."""
         self.site = LiveSite(self.live if live is None else live)
-        return livecheck.differences(self.dist, SITE, "42", get=self.site)
+        self.reasons = livecheck.differences(self.dist, SITE, "42",
+                                             get=self.site)
+        return [r for r in self.reasons if not r.startswith("    ")]
 
     def test_a_rebuild_of_the_same_data_is_not_a_difference(self):
         self.assertEqual(self.differences(), [])
@@ -83,10 +86,34 @@ class DifferencesCase(unittest.TestCase):
         self.assertEqual(self.differences(),
                          ["data/venues.json: differs from the live copy"])
 
+    def test_a_data_difference_names_the_section(self):
+        self.live["data/venues.json"] = data(venues=("Lincoln Sq.",))
+        self.differences()
+        self.assertIn("    sections that differ: venues", self.reasons)
+
     def test_a_changed_code_file_is_a_difference(self):
         self.live["app.js"] = b"render()"
         self.assertEqual(self.differences(),
                          ["app.js: differs from the live copy"])
+
+    def test_a_text_difference_is_shown_in_the_log(self):
+        self.live["index.html"] = (self.built["index.html"]
+                                   + b"\n<script src=/cdn-cgi/x.js></script>")
+        self.differences()
+        shown = "\n".join(self.reasons)
+        self.assertIn("-<script src=/cdn-cgi/x.js></script>", shown)
+        self.assertIn("bytes", shown)
+
+    def test_a_long_changed_line_is_cut_short(self):
+        self.live["app.js"] = b"x" * 5000
+        self.differences()
+        self.assertLess(max(len(r) for r in self.reasons), 300)
+
+    def test_a_binary_difference_says_where(self):
+        self.live["fonts/face.woff2"] = bytes(range(255)) + b"\x00"
+        self.differences()
+        self.assertIn("first differing byte at offset 255",
+                      "\n".join(self.reasons))
 
     def test_a_changed_binary_file_is_a_difference(self):
         self.live["fonts/face.woff2"] = bytes(range(255))
