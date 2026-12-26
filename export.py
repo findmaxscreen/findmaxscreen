@@ -120,28 +120,89 @@ EXPORT_COLUMNS = (
     "lat", "lon", "geo_precision", "website",
 )
 
-# ISO 3166-1 alpha-2 for every country in the dataset.  The browser turns a
-# timezone into one of these codes; this is what maps it back to the spelling
-# the wiki uses, so "IN" finds the venues filed under "India".
+# ISO 3166-1 alpha-2 for every country, not only those in the dataset, plus XK
+# for Kosovo. The wiki adds countries without warning, and while this listed
+# only the ones already seen, each new one failed the daily job until somebody
+# added a line. Where the wiki has a country, the name is the wiki's spelling: a
+# match is what finds the venues filed under it. A name that is not here is now
+# a misspelling or a cell that slid into the wrong column, so it still fails.
 COUNTRY_CODES = {
-    "AO": "Angola", "AW": "Aruba", "AU": "Australia", "AT": "Austria",
-    "BS": "Bahamas",
-    "BH": "Bahrain", "BE": "Belgium", "BR": "Brazil", "CA": "Canada",
-    "CN": "China", "CO": "Colombia", "CW": "Curaçao", "CZ": "Czechia",
-    "EC": "Ecuador", "EG": "Egypt", "FI": "Finland", "FR": "France",
-    "DE": "Germany",
-    "GR": "Greece", "HK": "Hong Kong", "IN": "India", "ID": "Indonesia",
-    "IE": "Ireland", "IT": "Italy", "JP": "Japan", "KE": "Kenya", "XK": "Kosovo",
-    "KW": "Kuwait", "LV": "Latvia", "LT": "Lithuania", "LU": "Luxembourg",
-    "MY": "Malaysia", "MX": "Mexico", "MA": "Morocco", "NL": "Netherlands",
-    "NZ": "New Zealand", "NG": "Nigeria", "NO": "Norway", "OM": "Oman",
-    "PE": "Peru",
-    "PH": "Philippines", "PL": "Poland", "PT": "Portugal", "QA": "Qatar",
-    "SA": "Saudi Arabia", "RS": "Serbia", "SG": "Singapore",
-    "ZA": "South Africa", "KR": "South Korea", "ES": "Spain",
-    "LK": "Sri Lanka", "SE": "Sweden", "CH": "Switzerland", "TW": "Taiwan",
-    "TH": "Thailand", "UA": "Ukraine", "AE": "United Arab Emirates",
-    "GB": "United Kingdom", "US": "United States", "VN": "Vietnam",
+    "AF": "Afghanistan", "AX": "Åland Islands", "AL": "Albania",
+    "DZ": "Algeria", "AS": "American Samoa", "AD": "Andorra", "AO": "Angola",
+    "AI": "Anguilla", "AQ": "Antarctica", "AG": "Antigua and Barbuda",
+    "AR": "Argentina", "AM": "Armenia", "AW": "Aruba", "AU": "Australia",
+    "AT": "Austria", "AZ": "Azerbaijan", "BS": "Bahamas", "BH": "Bahrain",
+    "BD": "Bangladesh", "BB": "Barbados", "BY": "Belarus", "BE": "Belgium",
+    "BZ": "Belize", "BJ": "Benin", "BM": "Bermuda", "BT": "Bhutan",
+    "BO": "Bolivia", "BA": "Bosnia and Herzegovina", "BW": "Botswana",
+    "BV": "Bouvet Island", "BR": "Brazil",
+    "IO": "British Indian Ocean Territory", "VG": "British Virgin Islands",
+    "BN": "Brunei", "BG": "Bulgaria", "BF": "Burkina Faso", "BI": "Burundi",
+    "KH": "Cambodia", "CM": "Cameroon", "CA": "Canada", "CV": "Cape Verde",
+    "BQ": "Caribbean Netherlands", "KY": "Cayman Islands",
+    "CF": "Central African Republic", "TD": "Chad", "CL": "Chile",
+    "CN": "China", "CX": "Christmas Island", "CC": "Cocos (Keeling) Islands",
+    "CO": "Colombia", "KM": "Comoros", "CK": "Cook Islands",
+    "CR": "Costa Rica", "HR": "Croatia", "CU": "Cuba", "CW": "Curaçao",
+    "CY": "Cyprus", "CZ": "Czechia", "CD": "Democratic Republic of the Congo",
+    "DK": "Denmark", "DJ": "Djibouti", "DM": "Dominica",
+    "DO": "Dominican Republic", "EC": "Ecuador", "EG": "Egypt",
+    "SV": "El Salvador", "GQ": "Equatorial Guinea", "ER": "Eritrea",
+    "EE": "Estonia", "SZ": "Eswatini", "ET": "Ethiopia",
+    "FK": "Falkland Islands", "FO": "Faroe Islands", "FJ": "Fiji",
+    "FI": "Finland", "FR": "France", "GF": "French Guiana",
+    "PF": "French Polynesia", "TF": "French Southern Territories",
+    "GA": "Gabon", "GM": "Gambia", "GE": "Georgia", "DE": "Germany",
+    "GH": "Ghana", "GI": "Gibraltar", "GR": "Greece", "GL": "Greenland",
+    "GD": "Grenada", "GP": "Guadeloupe", "GU": "Guam", "GT": "Guatemala",
+    "GG": "Guernsey", "GN": "Guinea", "GW": "Guinea-Bissau", "GY": "Guyana",
+    "HT": "Haiti", "HM": "Heard Island and McDonald Islands", "HN": "Honduras",
+    "HK": "Hong Kong", "HU": "Hungary", "IS": "Iceland", "IN": "India",
+    "ID": "Indonesia", "IR": "Iran", "IQ": "Iraq", "IE": "Ireland",
+    "IM": "Isle of Man", "IL": "Israel", "IT": "Italy", "CI": "Ivory Coast",
+    "JM": "Jamaica", "JP": "Japan", "JE": "Jersey", "JO": "Jordan",
+    "KZ": "Kazakhstan", "KE": "Kenya", "KI": "Kiribati", "XK": "Kosovo",
+    "KW": "Kuwait", "KG": "Kyrgyzstan", "LA": "Laos", "LV": "Latvia",
+    "LB": "Lebanon", "LS": "Lesotho", "LR": "Liberia", "LY": "Libya",
+    "LI": "Liechtenstein", "LT": "Lithuania", "LU": "Luxembourg",
+    "MO": "Macau", "MG": "Madagascar", "MW": "Malawi", "MY": "Malaysia",
+    "MV": "Maldives", "ML": "Mali", "MT": "Malta", "MH": "Marshall Islands",
+    "MQ": "Martinique", "MR": "Mauritania", "MU": "Mauritius", "YT": "Mayotte",
+    "MX": "Mexico", "FM": "Micronesia", "MD": "Moldova", "MC": "Monaco",
+    "MN": "Mongolia", "ME": "Montenegro", "MS": "Montserrat", "MA": "Morocco",
+    "MZ": "Mozambique", "MM": "Myanmar", "NA": "Namibia", "NR": "Nauru",
+    "NP": "Nepal", "NL": "Netherlands", "NC": "New Caledonia",
+    "NZ": "New Zealand", "NI": "Nicaragua", "NE": "Niger", "NG": "Nigeria",
+    "NU": "Niue", "NF": "Norfolk Island", "KP": "North Korea",
+    "MK": "North Macedonia", "MP": "Northern Mariana Islands", "NO": "Norway",
+    "OM": "Oman", "PK": "Pakistan", "PW": "Palau", "PS": "Palestine",
+    "PA": "Panama", "PG": "Papua New Guinea", "PY": "Paraguay", "PE": "Peru",
+    "PH": "Philippines", "PN": "Pitcairn Islands", "PL": "Poland",
+    "PT": "Portugal", "PR": "Puerto Rico", "QA": "Qatar",
+    "CG": "Republic of the Congo", "RE": "Réunion", "RO": "Romania",
+    "RU": "Russia", "RW": "Rwanda", "BL": "Saint Barthélemy",
+    "SH": "Saint Helena", "KN": "Saint Kitts and Nevis", "LC": "Saint Lucia",
+    "MF": "Saint Martin", "PM": "Saint Pierre and Miquelon",
+    "VC": "Saint Vincent and the Grenadines", "WS": "Samoa",
+    "SM": "San Marino", "ST": "São Tomé and Príncipe", "SA": "Saudi Arabia",
+    "SN": "Senegal", "RS": "Serbia", "SC": "Seychelles", "SL": "Sierra Leone",
+    "SG": "Singapore", "SX": "Sint Maarten", "SK": "Slovakia",
+    "SI": "Slovenia", "SB": "Solomon Islands", "SO": "Somalia",
+    "ZA": "South Africa", "GS": "South Georgia and the South Sandwich Islands",
+    "KR": "South Korea", "SS": "South Sudan", "ES": "Spain", "LK": "Sri Lanka",
+    "SD": "Sudan", "SR": "Suriname", "SJ": "Svalbard and Jan Mayen",
+    "SE": "Sweden", "CH": "Switzerland", "SY": "Syria", "TW": "Taiwan",
+    "TJ": "Tajikistan", "TZ": "Tanzania", "TH": "Thailand",
+    "TL": "Timor-Leste", "TG": "Togo", "TK": "Tokelau", "TO": "Tonga",
+    "TT": "Trinidad and Tobago", "TN": "Tunisia", "TR": "Turkey",
+    "TM": "Turkmenistan", "TC": "Turks and Caicos Islands", "TV": "Tuvalu",
+    "UG": "Uganda", "UA": "Ukraine", "AE": "United Arab Emirates",
+    "GB": "United Kingdom", "US": "United States",
+    "UM": "United States Minor Outlying Islands",
+    "VI": "United States Virgin Islands", "UY": "Uruguay", "UZ": "Uzbekistan",
+    "VU": "Vanuatu", "VA": "Vatican City", "VE": "Venezuela", "VN": "Vietnam",
+    "WF": "Wallis and Futuna", "EH": "Western Sahara", "YE": "Yemen",
+    "ZM": "Zambia", "ZW": "Zimbabwe",
 }
 
 # Zones browsers still report under their pre-rename names.  zone.tab lists
@@ -246,10 +307,11 @@ def build_payload(conn: sqlite3.Connection) -> dict:
 
     countries = counts("country")
 
-    # If the wiki adds a country we have no ISO code for, the "your country"
-    # section silently stops recognising visitors there.  Say so rather than
-    # letting it rot.
+    # A country name we have no ISO code for is a typo, a variant spelling or a
+    # slid cell, and the "your country" section would silently miss visitors
+    # there.  Say so rather than letting it rot.
     known = set(COUNTRY_CODES.values())
+    present = {c["value"] for c in countries}
     unmapped = sorted(c["value"] for c in countries if c["value"] not in known)
 
     return {
@@ -278,7 +340,10 @@ def build_payload(conn: sqlite3.Connection) -> dict:
         },
         "geo": {
             "timezones": timezone_map(),
-            "countries": COUNTRY_CODES,
+            # Only those with venues: geo.js reads presence here as "listed",
+            # and names everywhere else from the browser's own data.
+            "countries": {code: name for code, name in COUNTRY_CODES.items()
+                          if name in present},
         },
         "venues": venues,
     }

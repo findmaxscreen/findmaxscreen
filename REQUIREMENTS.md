@@ -510,10 +510,11 @@ Notes worth keeping:
   so it stays right as zones are added. `TZ_ALIASES` patches the pre-rename
   spellings browsers still report — Chrome says `Asia/Calcutta`, not
   `Asia/Kolkata`, and without the alias every Indian visitor fell through.
-- `COUNTRY_CODES` maps ISO codes back to the spelling the wiki uses. A test
-  asserts every country in the live database has one, and `export.py` warns if
-  the wiki adds a country that doesn't — otherwise visitors there would silently
-  stop being recognised.
+- `COUNTRY_CODES` maps every ISO code to a name, in the spelling the wiki uses
+  where it has one, so a country new to the wiki needs no code change. Only the
+  countries with venues are published. A name with no code is a misspelling or a
+  slid cell: `export.py` warns and a test stops the publish, because visitors
+  there would otherwise silently stop being recognised.
 - The guess is always shown *as* a guess, with a visible override.
 
 ### When a country is not enough

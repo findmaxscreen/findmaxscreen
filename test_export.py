@@ -208,6 +208,25 @@ class TestGeo(ExportCase):
         self.assertTrue(all(len(c) == 2 and c.isupper() for c in codes))
         self.assertEqual(len(set(codes.values())), len(codes))
 
+    def test_every_country_with_a_timezone_has_a_name(self):
+        # The wiki can add any country on any day; none should need a code
+        # change first. El Salvador stopped the daily job for four days.
+        zones = self.payload["geo"]["timezones"]
+        self.assertEqual(set(zones.values()) - set(export.COUNTRY_CODES), set())
+
+    def test_only_countries_with_venues_are_published(self):
+        # geo.js takes presence in this table to mean "we list venues there".
+        # France's only venue is de-listed, so it does not count.
+        self.assertEqual(self.payload["geo"]["countries"],
+                         {"BE": "Belgium", "CA": "Canada", "JP": "Japan"})
+
+    def test_a_name_that_is_not_a_country_is_still_reported(self):
+        conn = sync.connect(self.db)
+        self.addCleanup(conn.close)
+        conn.execute("UPDATE venues SET country = 'SK' WHERE country = 'Japan'")
+        conn.commit()
+        self.assertEqual(export.build_payload(conn)["unmapped_countries"], ["SK"])
+
     def test_no_country_in_this_dataset_is_unmapped(self):
         self.assertEqual(self.payload["unmapped_countries"], [])
 
